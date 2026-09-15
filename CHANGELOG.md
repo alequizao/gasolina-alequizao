@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.1.0 — 2026-09-15
+
+### Corrigido
+- **Postos faltando na lista.** A API da SEFAZ limita a busca por geolocalização a
+  15 km de raio, então parte dos postos do próprio município ficava de fora. Agora
+  o backend combina a busca por raio com a busca por município (os dois municípios
+  mais representados na região) e une os resultados por CNPJ, sem duplicar.
+  Em Maceió: de 87 para 129 postos na gasolina comum, 128 no álcool, 22 no GNV.
+
 ## v2.0.0 — 2026-09-15
 
 Reescrita do backend e do que estava quebrado ou faltando.

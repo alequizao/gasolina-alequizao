@@ -99,41 +99,80 @@ if (isset($_GET['consulta']) && $_GET['consulta'] === 'precos') {
     }
 
     // ---- Consulta o proxy interno do Economiza Alagoas ----
-    $payload = json_encode([
-        'tipoCombustivel' => $cod,
-        'latitude'        => $lat,
-        'longitude'       => $lon,
-        'raio'            => $raio,
-        'dias'            => 3,
-        'registrosPorPagina' => 500,
+    // Duas buscas complementares, porque a API limita a geolocalizacao a 15 km de raio:
+    //   1) por geolocalizacao: pega os postos em volta do usuario, de qualquer municipio;
+    //   2) por municipio: traz o municipio INTEIRO, inclusive o que fica alem dos 15 km.
+    // Em Maceio isso e a diferenca entre 87 e 116 postos.
+    function gasolina_consultar($corpo) {
+        $ch = curl_init('http://127.0.0.1/economizaalagoas/api.php?metodo=combustivel');
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Host: alequizao.com'],
+            CURLOPT_POSTFIELDS     => json_encode($corpo),
+            CURLOPT_TIMEOUT        => 90,
+            CURLOPT_CONNECTTIMEOUT => 15,
+        ]);
+        $raw    = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        $d = ($raw !== false) ? json_decode($raw, true) : null;
+        return ($status === 200 && isset($d['conteudo']) && is_array($d['conteudo'])) ? $d['conteudo'] : null;
+    }
+
+    $base = [
+        'tipoCombustivel'    => $cod,
+        'dias'               => 3,
+        'registrosPorPagina' => 5000,
+    ];
+
+    $porGeo = gasolina_consultar($base + [
+        'latitude'  => $lat,
+        'longitude' => $lon,
+        'raio'      => $raio,
     ]);
 
-    $ch = curl_init('http://127.0.0.1/economizaalagoas/api.php?metodo=combustivel');
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Host: alequizao.com'],
-        CURLOPT_POSTFIELDS     => $payload,
-        CURLOPT_TIMEOUT        => 90,
-        CURLOPT_CONNECTTIMEOUT => 15,
-    ]);
-    $raw    = curl_exec($ch);
-    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    $data = ($raw !== false) ? json_decode($raw, true) : null;
-
-    // Falhou? serve cache vencido (stale) em vez de quebrar a tela.
-    if ($status !== 200 || !isset($data['conteudo']) || !is_array($data['conteudo'])) {
+    // Falhou a busca principal? serve cache vencido em vez de quebrar a tela.
+    if ($porGeo === null) {
         if (file_exists($cacheFile)) {
             header('X-Cache: STALE');
             echo file_get_contents($cacheFile);
             exit;
         }
         http_response_code(502);
-        echo json_encode(['error' => 'Não foi possível consultar os preços da SEFAZ agora.', 'status' => $status]);
+        echo json_encode(['error' => 'Não foi possível consultar os preços da SEFAZ agora.']);
         exit;
     }
+
+    // Municipios presentes no raio, do mais representado para o menos.
+    $contagem = [];
+    foreach ($porGeo as $reg) {
+        $ibge = $reg['estabelecimento']['endereco']['codigoIBGE'] ?? null;
+        if ($ibge) {
+            $contagem[$ibge] = ($contagem[$ibge] ?? 0) + 1;
+        }
+    }
+    arsort($contagem);
+    $municipios = array_slice(array_keys($contagem), 0, 2); // os 2 maiores bastam
+
+    // Indexa por CNPJ: a busca por municipio completa a lista sem duplicar ninguem.
+    $postos = [];
+    foreach ($porGeo as $reg) {
+        $cnpj = $reg['estabelecimento']['cnpj'] ?? null;
+        if ($cnpj) $postos[$cnpj] = $reg;
+    }
+    foreach ($municipios as $ibge) {
+        $extra = gasolina_consultar($base + [
+            'estabelecimento' => ['municipio' => ['codigoIBGE' => (int)$ibge]],
+        ]);
+        if (!$extra) continue;
+        foreach ($extra as $reg) {
+            $cnpj = $reg['estabelecimento']['cnpj'] ?? null;
+            if ($cnpj && !isset($postos[$cnpj])) $postos[$cnpj] = $reg;
+        }
+    }
+
+    $data = ['conteudo' => array_values($postos)];
 
     // ---- Converte para o formato legado esperado pelo front ----
     $saida = [];

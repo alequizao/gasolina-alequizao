@@ -1,0 +1,24 @@
+RewriteEngine On
+# Sitemap da seção (gerado por PHP)
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [QSA,L]
+
+# MIME + cache dos assets estáticos (PWA)
+AddType application/manifest+json .webmanifest
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/png "access plus 30 days"
+  ExpiresByType image/svg+xml "access plus 30 days"
+  ExpiresByType image/x-icon "access plus 30 days"
+</IfModule>
+<Files "sw.js">
+  Header set Cache-Control "no-cache"
+</Files>
+
+# Bloqueia arquivos internos (backups, scripts, bases de dados locais)
+<FilesMatch "\.(bak|bak-[0-9]+|sh|log)$|^(history|cache_.*)\.json$">
+  Require all denied
+</FilesMatch>

@@ -1,0 +1,11 @@
+# Segredos e dados locais — nunca versionar
+.env
+cache/
+history.json
+cache_*.json
+
+# Lixo de edição e backups
+*.bak
+*.bak-*
+*.log
+*.tar.gz

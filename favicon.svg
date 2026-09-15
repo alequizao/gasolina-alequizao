@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Alequizão Combustíveis">
+<!--
+  ALEQUIZÃO Combustíveis · Desenvolvido por Alequizao <alequizao.dev@gmail.com>
+  https://github.com/alequizao · © 2026 Alequizao. Todos os direitos reservados.
+-->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <!-- corpo da bomba -->
+  <rect x="120" y="112" width="184" height="288" rx="26" fill="#fff"/>
+  <!-- visor -->
+  <rect x="152" y="148" width="120" height="86" rx="14" fill="#1e3a8a"/>
+  <!-- leitura de preço -->
+  <rect x="168" y="172" width="88" height="14" rx="7" fill="#10b981"/>
+  <rect x="168" y="198" width="60" height="12" rx="6" fill="#93c5fd"/>
+  <!-- base -->
+  <rect x="120" y="368" width="184" height="32" rx="12" fill="#e5e7eb"/>
+  <!-- mangueira / bico -->
+  <path d="M300 208h38q30 0 30 30v92q0 26 26 26t26-26V215"
+        fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="396" y="150" width="48" height="72" rx="16" fill="#fff"/>
+</svg>

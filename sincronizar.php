@@ -130,8 +130,10 @@ try {
                 ':cep' => (string)($en['cep'] ?? ''),
                 ':municipio' => $en['municipio'] ?? '',
                 ':ibge' => $en['codigoIBGE'] ?? null,
-                ':lat' => $en['latitude'] ?? null,
-                ':lon' => $en['longitude'] ?? null,
+                // Coordenada 0,0 não é endereço: é o meio do Atlântico. A SEFAZ manda
+                // isso quando não tem a localização do posto — guardamos como NULL.
+                ':lat' => !empty((float)($en['latitude'] ?? 0)) ? $en['latitude'] : null,
+                ':lon' => !empty((float)($en['longitude'] ?? 0)) ? $en['longitude'] : null,
             ]);
             $vistos++;
 

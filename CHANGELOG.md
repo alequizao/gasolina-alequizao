@@ -1,5 +1,24 @@
 # Changelog
 
+## v3.1.0 — 2026-09-15
+
+### Corrigido
+- **Avaliação inventada.** O card de cada posto mostrava uma nota de 4,0 a 5,0
+  gerada por `Math.random()` como se fosse avaliação real. Removida; no lugar,
+  um link para as avaliações verdadeiras no Google.
+- **Distância de "4095 km".** A SEFAZ não informa coordenada para 38 dos postos e
+  mandava `0,0` (meio do Atlântico). Agora essas coordenadas viram `NULL` na
+  coleta, o card mostra "não informada" e o JSON traz `null` em vez de zero.
+- Geolocalização a mais de 300 km de Maceió é ignorada: um desktop com IP de
+  outro estado fazia a ordenação por distância perder o sentido.
+- Scripts internos (`config.php`, `sincronizar.php`, `gerar_dados.php`, `limpar.php`,
+  `schema.sql`) bloqueados na web — rodam por CLI.
+
+### Adicionado
+- Link para a página do posto nos cards, no popup do mapa e na tabela do servidor:
+  as 132 páginas deixam de ser órfãs (só existiam no sitemap).
+- Cron horário ativado no servidor.
+
 ## v3.0.0 — 2026-09-15
 
 ### Adicionado

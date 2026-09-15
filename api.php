@@ -88,8 +88,8 @@ function formatar(array $l, $comHistorico = false) {
                 'codigoIBGE'     => $l['codigo_ibge'] !== null ? (int)$l['codigo_ibge'] : null,
                 'municipio'      => $l['municipio'],
                 'uf'             => $l['uf'],
-                'latitude'       => $l['latitude'] !== null ? (float)$l['latitude'] : null,
-                'longitude'      => $l['longitude'] !== null ? (float)$l['longitude'] : null,
+                'latitude'       => !empty($l['latitude']) ? (float)$l['latitude'] : null,
+                'longitude'      => !empty($l['longitude']) ? (float)$l['longitude'] : null,
             ],
         ],
         'paginaAlequizao' => 'https://alequizao.com/gasolina/posto/' . $l['cnpj'],
@@ -242,7 +242,7 @@ try {
 
         if ($lat !== null && $lon !== null) {
             foreach ($linhas as &$l) {
-                if ($l['latitude'] === null || $l['longitude'] === null) { $l['distanciaKm'] = null; continue; }
+                if (empty($l['latitude']) || empty($l['longitude'])) { $l['distanciaKm'] = null; continue; }
                 $dLat = deg2rad($l['latitude'] - $lat);
                 $dLon = deg2rad($l['longitude'] - $lon);
                 $a = sin($dLat/2) ** 2 + cos(deg2rad($lat)) * cos(deg2rad($l['latitude'])) * sin($dLon/2) ** 2;

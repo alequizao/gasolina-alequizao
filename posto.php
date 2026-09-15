@@ -135,10 +135,17 @@ $descricao = $posto
         <?php endforeach; ?>
         </div>
         <div class="mt-5 flex gap-3 flex-wrap">
-            <a href="https://www.google.com/maps/dir/?api=1&destination=<?= $posto['latitude'] ?>,<?= $posto['longitude'] ?>"
+            <?php
+            // A SEFAZ não informa coordenada para todo posto; sem ela, busca pelo nome.
+            $temCoord = !empty($posto['latitude']) && !empty($posto['longitude']);
+            $destino = $temCoord
+                ? 'https://www.google.com/maps/dir/?api=1&destination=' . $posto['latitude'] . ',' . $posto['longitude']
+                : 'https://www.google.com/maps/search/?api=1&query=' . urlencode("$nome $bairro $municipio");
+            ?>
+            <a href="<?= htmlspecialchars($destino, ENT_QUOTES, 'UTF-8') ?>"
                target="_blank" rel="noopener"
                class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
-                <i class="fas fa-route mr-1"></i> Traçar rota
+                <i class="fas fa-route mr-1"></i> <?= $temCoord ? 'Traçar rota' : 'Ver no mapa' ?>
             </a>
             <a href="/gasolina/api/posto/<?= $cnpj ?>" target="_blank" rel="noopener"
                class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition">
@@ -193,7 +200,9 @@ $descricao = $posto
             'postalCode' => $posto['cep'],
             'addressCountry' => 'BR',
         ],
-        'geo' => ['@type' => 'GeoCoordinates', 'latitude' => (float)$posto['latitude'], 'longitude' => (float)$posto['longitude']],
+        'geo' => (!empty($posto['latitude']) && !empty($posto['longitude']))
+            ? ['@type' => 'GeoCoordinates', 'latitude' => (float)$posto['latitude'], 'longitude' => (float)$posto['longitude']]
+            : null,
         'makesOffer' => array_values(array_filter(array_map(function ($p) use ($nomes) {
             if ($p['valor_declarado'] === null) return null;
             return [

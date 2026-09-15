@@ -689,7 +689,9 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
                         <tr class="border-b border-gray-50">
                             <td class="py-2 pr-2 text-gray-400"><?= $i + 1 ?></td>
                             <td class="py-2 pr-2 font-medium text-gray-800">
-                                <?= htmlspecialchars($posto['nomFantasia'] ?: $posto['nomRazaoSocial'], ENT_QUOTES, 'UTF-8') ?>
+                                <a class="hover:text-blue-600 hover:underline" href="/gasolina/posto/<?= htmlspecialchars($posto['numCNPJ'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars($posto['nomFantasia'] ?: $posto['nomRazaoSocial'], ENT_QUOTES, 'UTF-8') ?>
+                                </a>
                             </td>
                             <td class="py-2 pr-2 text-gray-500">
                                 <?= htmlspecialchars($posto['nomBairro'] ?: $posto['nomMunicipio'], ENT_QUOTES, 'UTF-8') ?>
@@ -1038,12 +1040,15 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
             let resultsHTML = '';
             
             dataToRender.forEach(station => {
-                const distance = calculateDistance(
+                // A SEFAZ não informa coordenada para todos os postos. Sem ela não dá
+                // para calcular distância — mostrar um número aqui seria inventar.
+                const temCoordenada = !!(station.numLatitude && station.numLongitude);
+                const distance = temCoordenada ? calculateDistance(
                     CURRENT_LOCATION.latitude,
                     CURRENT_LOCATION.longitude,
                     station.numLatitude,
                     station.numLongitude
-                );
+                ) : null;
                 
                 const googleMapsLink = `https://www.google.com/maps?q=${station.numLatitude},${station.numLongitude}`;
                 const address = [
@@ -1052,8 +1057,6 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
                     station.nomBairro,
                     station.nomMunicipio
                 ].filter(Boolean).join(', ');
-                
-                const rating = (Math.random() * 1 + 4).toFixed(1);
                 
                 resultsHTML += `
                 <div class="fuel-card bg-white rounded-xl p-6">
@@ -1071,10 +1074,13 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
                                     <p class="text-2xl font-bold text-blue-600 leading-none">${formatPrice(station.valUnitarioUltimaVenda)}</p>
                                 </div>
                                 <div class="flex flex-col sm:flex-row gap-2">
+                                    <a href="/gasolina/posto/${station.numCNPJ}" class="bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-2 rounded-lg transition text-center shadow-sm whitespace-nowrap flex items-center justify-center" title="Página do posto: preços, histórico e endereço">
+                                        <i class="fas fa-store mr-1"></i> Posto
+                                    </a>
                                     <button onclick="abrirModalHistorico('${station.numCNPJ}')" class="bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-2 rounded-lg transition text-center shadow-sm whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-gray-300 flex items-center justify-center">
                                         <i class="fas fa-history mr-1 text-sm"></i> Histórico
                                     </button>
-                                    <a href="${googleMapsLink}" target="_blank" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-lg transition text-center shadow-sm whitespace-nowrap flex items-center justify-center">
+                                    <a href="${temCoordenada ? googleMapsLink : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((station.nomFantasia || station.nomRazaoSocial) + ' ' + station.nomBairro + ' ' + station.nomMunicipio)}" target="_blank" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-lg transition text-center shadow-sm whitespace-nowrap flex items-center justify-center">
                                         <i class="fas fa-route mr-1"></i> Rota
                                     </a>
                                     <button onclick="compartilharPreco('${station.nomFantasia || station.nomRazaoSocial}', '${station.dscProduto}', '${formatPrice(station.valUnitarioUltimaVenda)}', '${googleMapsLink}')" class="bg-green-500 hover:bg-green-600 text-white px-3 py-2 rounded-lg transition text-center shadow-sm whitespace-nowrap flex items-center justify-center">
@@ -1097,15 +1103,15 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
                                 <p class="text-sm font-medium">${formatDate(station.dthEmissaoUltimaVenda)}</p>
                             </div>
                             <div>
-                                <p class="text-sm text-gray-500">Avaliação</p>
-                                <div class="flex items-center">
-                                    <i class="fas fa-star text-yellow-400 mr-1"></i>
-                                    <span class="text-sm font-medium">${rating}</span>
-                                </div>
+                                <p class="text-sm text-gray-500">Avaliações</p>
+                                <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((station.nomFantasia || station.nomRazaoSocial) + ' ' + station.numLatitude + ',' + station.numLongitude)}"
+                                   target="_blank" rel="noopener" class="text-sm font-medium text-blue-600 hover:underline flex items-center">
+                                    <i class="fas fa-star text-yellow-400 mr-1"></i> ver no Google
+                                </a>
                             </div>
                             <div>
                                 <p class="text-sm text-gray-500">Distância</p>
-                                <p class="text-sm font-medium">${distance} km</p>
+                                <p class="text-sm font-medium">${temCoordenada ? distance + ' km' : '<span class="text-gray-400">não informada</span>'}</p>
                             </div>
                         </div>
                     </div>
@@ -1211,9 +1217,17 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
                     (position) => {
-                        CURRENT_LOCATION.latitude = position.coords.latitude;
-                        CURRENT_LOCATION.longitude = position.coords.longitude;
-                        // Update results with new location
+                        // Só aceita a posição se estiver perto de Alagoas. Sem isto, um
+                        // desktop com IP de outro estado (ou VPN) gera "4095 km de você"
+                        // e a ordenação por distância fica sem sentido.
+                        const dist = calculateDistance(
+                            -9.6432331, -35.7190686,
+                            position.coords.latitude, position.coords.longitude
+                        );
+                        if (dist <= 300) {
+                            CURRENT_LOCATION.latitude = position.coords.latitude;
+                            CURRENT_LOCATION.longitude = position.coords.longitude;
+                        }
                         consultarPrecos();
                     },
                     (error) => {
@@ -1439,6 +1453,8 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
         `<small style="color:#6b7280">${s.nomLogradouro || ''} ${s.numImovel || ''} - ${s.nomBairro || ''}</small><br>` +
         `<small><i class="fas fa-route"></i> ${dist} km de voce</small><br>` +
         `<div id="${avalId}" style="margin:4px 0"><small style="color:#9ca3af">carregando avaliacoes...</small></div>` +
+        `<a href="/gasolina/posto/${s.numCNPJ}" style="color:#2563eb;font-weight:600">Ver posto</a>` +
+        `<span style="color:#d1d5db;margin:0 6px">|</span>` +
         `<a href="${rota}" target="_blank" rel="noopener" style="color:#2563eb;font-weight:600">Tracar rota</a>` +
         `</div>`,
         { maxWidth: 250, autoPanPadding: [16, 16] }

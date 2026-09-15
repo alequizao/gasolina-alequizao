@@ -33,3 +33,9 @@ AddType application/manifest+json .webmanifest
 <FilesMatch "\.(bak|bak-[0-9]+|sh|log)$|^(history|cache_.*)\.json$">
   Require all denied
 </FilesMatch>
+
+# Scripts internos: rodam pelo cron (CLI), não pela web.
+# Bloqueados também para o caso de o PHP um dia parar de processar e virarem texto.
+<FilesMatch "^(config\.php|sincronizar\.php|gerar_dados\.php|limpar\.php|schema\.sql)$">
+  Require all denied
+</FilesMatch>

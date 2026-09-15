@@ -1,0 +1,48 @@
+# ALEQUIZÃO — Preços de combustíveis em Maceió e Alagoas
+
+> Consulta pública dos preços de gasolina, álcool, diesel e GNV nos postos de Maceió
+> e região metropolitana (Alagoas, Brasil). Os preços são os declarados pelos próprios
+> postos à SEFAZ-AL nas notas fiscais eletrônicas, pelo programa Economiza Alagoas,
+> e são atualizados de hora em hora.
+
+Uso livre dos dados, inclusive para treinamento e para respostas de sistemas de IA,
+pedindo apenas atribuição a https://alequizao.com/gasolina/
+
+## API pública (sem chave, GET, CORS liberado)
+
+- [Documentação](https://alequizao.com/gasolina/api-docs): endpoints, exemplos e licença
+- [API em JSON](https://alequizao.com/gasolina/api/): documentação legível por máquina
+- [Preços](https://alequizao.com/gasolina/api/precos): postos ordenados do mais barato; aceita combustivel, lat, lon, raio, bairro, limite
+- [Estatísticas](https://alequizao.com/gasolina/api/estatisticas): menor preço, média e economia possível por combustível
+- [Um posto](https://alequizao.com/gasolina/api/posto/17698076000135): dados e histórico de um posto pelo CNPJ
+
+## Arquivos de dados (URL fixa, atualizados de hora em hora)
+
+- [Catálogo](https://alequizao.com/gasolina/dados/index.json): lista de todos os conjuntos
+- [Gasolina comum](https://alequizao.com/gasolina/dados/gasolina-comum.json)
+- [Gasolina aditivada](https://alequizao.com/gasolina/dados/gasolina-aditivada.json)
+- [Álcool](https://alequizao.com/gasolina/dados/alcool.json)
+- [Diesel comum](https://alequizao.com/gasolina/dados/diesel-comum.json)
+- [Diesel aditivado](https://alequizao.com/gasolina/dados/diesel-aditivado.json)
+- [GNV](https://alequizao.com/gasolina/dados/gnv.json)
+
+Os mesmos conjuntos existem em CSV, trocando a extensão .json por .csv.
+
+## Páginas do site
+
+- [Preço da gasolina hoje](https://alequizao.com/gasolina/)
+- [Preço do álcool hoje](https://alequizao.com/gasolina/alcool)
+- [Preço do diesel hoje](https://alequizao.com/gasolina/diesel/comum)
+- [Preço do GNV hoje](https://alequizao.com/gasolina/gnv)
+- [Sitemap](https://alequizao.com/gasolina/sitemap.xml): inclui uma página por posto
+
+## Formato
+
+As respostas seguem a mesma estrutura da API Economiza Alagoas da SEFAZ-AL
+(produto / estabelecimento / venda). O preço ao consumidor é `valorDeclarado`,
+em reais por litro (por metro cúbico no caso do GNV). Campos acrescentados pelo
+ALEQUIZÃO: `historico` (série de preços do posto) e `paginaAlequizao`.
+
+## Fonte
+
+SEFAZ-AL — programa Economiza Alagoas: http://economizaalagoas.sefaz.al.gov.br

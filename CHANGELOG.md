@@ -1,5 +1,27 @@
 # Changelog
 
+## v3.0.0 — 2026-09-15
+
+### Adicionado
+- **Banco de dados MySQL** (`gasolina-api`) como fonte de verdade do projeto:
+  postos, preços atuais e histórico completo, que a API da SEFAZ não devolve.
+  `sincronizar.php` coleta de hora em hora; o histórico só recebe linha nova
+  quando o preço muda de fato.
+- **API pública**, sem chave, por GET e com CORS liberado, na mesma estrutura da
+  API Economiza Alagoas: `/api/precos`, `/api/posto/{cnpj}`, `/api/historico/{cnpj}`,
+  `/api/estatisticas`. Documentação em `/api-docs`, também no menu do site.
+- **Dados abertos** em `/dados/`: JSON e CSV por combustível, URL fixa, atualizados
+  de hora em hora, com licença de uso livre e atribuição.
+- **Uma página por posto** (`/posto/{cnpj}`) com preços, histórico, endereço, rota
+  e dados estruturados `GasStation` — 132 URLs novas no sitemap.
+- `llms.txt` descrevendo a API e os dados para agentes de IA.
+
+### Corrigido
+- Site, API e arquivos de dados agora leem do mesmo banco: os números batem
+  entre si, e a consulta caiu de 2–9 s (cache frio) para ~30 ms.
+- Fuso horário do PHP estava em `PRC`: as datas saíam com `+08:00` em vez do
+  horário de Maceió.
+
 ## v2.1.0 — 2026-09-15
 
 ### Corrigido

@@ -2,6 +2,17 @@ RewriteEngine On
 # Sitemap da seção (gerado por PHP)
 RewriteRule ^sitemap\.xml$ sitemap.php [L]
 
+# ---- API pública ----
+RewriteRule ^api/?$                       api.php?rota=index [L,QSA]
+RewriteRule ^api/precos/?$                api.php?rota=precos [L,QSA]
+RewriteRule ^api/estatisticas/?$          api.php?rota=estatisticas [L,QSA]
+RewriteRule ^api/posto/([0-9]{14})/?$     api.php?rota=posto&cnpj=$1 [L,QSA]
+RewriteRule ^api/historico/([0-9]{14})/?$ api.php?rota=historico&cnpj=$1 [L,QSA]
+
+RewriteRule ^api-docs/?$ api-docs.php [L,QSA]
+
+RewriteRule ^posto/([0-9]{14})/?$ posto.php?cnpj=$1 [L,QSA]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ index.php [QSA,L]

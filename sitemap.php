@@ -3,24 +3,53 @@
  * ALEQUIZÃO Combustíveis · Desenvolvido por Alequizao <alequizao.dev@gmail.com>
  * https://github.com/alequizao · © 2026 Alequizao. Todos os direitos reservados.
  */
+date_default_timezone_set('America/Maceio');
 /**
- * Sitemap do /gasolina/ — gerado na hora, com a data da última atualização de preços.
- * Envie em https://search.google.com/search-console: https://alequizao.com/gasolina/sitemap.xml
+ * Sitemap: páginas por combustível, documentação da API e uma URL por posto.
+ * Envie em https://search.google.com/search-console
  */
 header('Content-Type: application/xml; charset=utf-8');
 
-$rotas = ['', 'gasolina/aditivada', 'alcool', 'diesel/comum', 'diesel/aditivado', 'gnv'];
-$cache = glob(__DIR__ . '/cache/v2_combustivel_*.json');
-$data  = $cache ? date('Y-m-d', max(array_map('filemtime', $cache))) : date('Y-m-d');
+$urls = [
+    ['', '1.0', 'daily'],
+    ['gasolina/aditivada', '0.8', 'daily'],
+    ['alcool', '0.8', 'daily'],
+    ['diesel/comum', '0.8', 'daily'],
+    ['diesel/aditivado', '0.8', 'daily'],
+    ['gnv', '0.8', 'daily'],
+    ['api-docs', '0.7', 'weekly'],
+];
 
+$hoje = date('Y-m-d');
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
-foreach ($rotas as $rota) {
-    echo "  <url>\n";
-    echo "    <loc>https://alequizao.com/gasolina/{$rota}</loc>\n";
-    echo "    <lastmod>{$data}</lastmod>\n";
-    echo "    <changefreq>daily</changefreq>\n";
-    echo '    <priority>' . ($rota === '' ? '1.0' : '0.8') . "</priority>\n";
-    echo "  </url>\n";
+
+foreach ($urls as [$rota, $prio, $freq]) {
+    echo "  <url>\n    <loc>https://alequizao.com/gasolina/{$rota}</loc>\n"
+       . "    <lastmod>{$hoje}</lastmod>\n    <changefreq>{$freq}</changefreq>\n"
+       . "    <priority>{$prio}</priority>\n  </url>\n";
 }
+
+// Uma URL por posto, direto do banco.
+try {
+    $cfg = require __DIR__ . '/config.php';
+    $pdo = new PDO("mysql:host={$cfg['db']['host']};dbname={$cfg['db']['nome']};charset=utf8mb4",
+                   $cfg['db']['usuario'], $cfg['db']['senha'],
+                   [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $linhas = $pdo->query(
+        "SELECT p.cnpj, MAX(pa.atualizado_em) atualizado
+           FROM postos p JOIN precos_atuais pa USING (cnpj)
+          GROUP BY p.cnpj ORDER BY p.cnpj"
+    )->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($linhas as $l) {
+        $data = date('Y-m-d', strtotime($l['atualizado']));
+        echo "  <url>\n    <loc>https://alequizao.com/gasolina/posto/{$l['cnpj']}</loc>\n"
+           . "    <lastmod>{$data}</lastmod>\n    <changefreq>daily</changefreq>\n"
+           . "    <priority>0.6</priority>\n  </url>\n";
+    }
+} catch (Throwable $e) {
+    // sem banco, o sitemap ainda vale para as páginas fixas
+}
+
 echo '</urlset>';

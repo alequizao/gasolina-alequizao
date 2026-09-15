@@ -9,3 +9,7 @@ cache_*.json
 *.bak-*
 *.log
 *.tar.gz
+
+# Banco e dados gerados
+config.php
+dados/

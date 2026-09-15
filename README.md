@@ -16,6 +16,10 @@ com tudo isso.
 <details>
 <summary>Mais telas</summary>
 
+| API pública | Página de um posto |
+|:---:|:---:|
+| <img src="docs/img/api.png" width="420"> | <img src="docs/img/posto.png" width="300"> |
+
 | Celular | Menu |
 |:---:|:---:|
 | <img src="docs/img/mobile.png" width="300"> | <img src="docs/img/menu-mobile.png" width="300"> |
@@ -25,6 +29,31 @@ com tudo isso.
 | <img src="docs/img/mapa-posto.png" width="300"> | <img src="docs/img/alcool.png" width="300"> |
 
 </details>
+
+## 🔌 API pública e dados abertos
+
+Os preços ficam num banco MySQL alimentado de hora em hora e são publicados de graça,
+sem chave, com CORS liberado — na **mesma estrutura da API Economiza Alagoas da SEFAZ-AL**,
+para quem já consome a deles não precisar mudar nada.
+
+📖 **Documentação:** <https://alequizao.com/gasolina/api-docs>
+
+```bash
+# Os 5 postos com álcool mais barato
+curl 'https://alequizao.com/gasolina/api/precos?combustivel=alcool&limite=5'
+
+# Postos num raio de 3 km, com a distância calculada
+curl 'https://alequizao.com/gasolina/api/precos?lat=-9.6498&lon=-35.7089&raio=3'
+
+# Um posto, com histórico de preço
+curl 'https://alequizao.com/gasolina/api/posto/17698076000135'
+```
+
+Também em arquivo de URL fixa: `dados/gasolina-comum.json` e `.csv` (um par por
+combustível, mais o catálogo em `dados/index.json`).
+
+**Licença dos dados:** públicos, da SEFAZ-AL. Uso livre, inclusive por sistemas de IA,
+com atribuição a <https://alequizao.com/gasolina/>.
 
 ## Recursos
 
@@ -36,33 +65,49 @@ com tudo isso.
 - **Atualização automática** a cada 3 minutos, sem recarregar a página.
 - **PWA**: instalável na tela inicial e funciona offline com a última consulta.
 - **Compartilhar no WhatsApp** o preço encontrado.
-- **SEO**: uma página por combustível, conteúdo renderizado no servidor, dados
-  estruturados schema.org (`GasStation`, `ItemList`, `FAQPage`) e sitemap.
+- **SEO**: uma página por combustível e **uma página por posto**, conteúdo renderizado
+  no servidor, dados estruturados schema.org (`GasStation`, `ItemList`, `FAQPage`,
+  `Dataset`), `llms.txt` e sitemap com todas as URLs.
 
 ## Como funciona
 
 ```
-Navegador ──► index.php?consulta=precos ──► proxy Economiza Alagoas ──► SEFAZ-AL
-                     │                              │
-                     └── cache de 15 min            └── AppToken e histórico
+        de hora em hora                        sob demanda
+SEFAZ-AL ──► sincronizar.php ──► MySQL ──┬──► index.php   (site)
+                                         ├──► api.php     (API pública)
+                                         ├──► posto.php   (página do posto)
+                                         └──► gerar_dados.php ──► dados/*.json|csv
 ```
 
-O `index.php` acumula três papéis: **proxy autenticado** (o token nunca chega ao
-navegador), **cache** de 15 minutos por combustível e região, e **tradutor** da resposta
-da SEFAZ para o formato que o front consome. Quando a API falha, ele serve o último
-cache válido em vez de quebrar a tela.
+O **banco é a fonte de verdade**: guarda os postos, o preço atual de cada combustível e
+o histórico completo — que a API da SEFAZ não devolve. Site, API e arquivos de dados leem
+dele, então mostram sempre os mesmos números, e a consulta responde em milissegundos.
+
+Duas particularidades que valem saber:
+
+- A API da SEFAZ **limita a busca por geolocalização a 15 km**, o que deixava de fora
+  parte dos postos do próprio município. A coleta combina busca por raio e por município
+  e une por CNPJ (em Maceió: 87 → 129 postos).
+- O histórico só recebe uma linha nova **quando o preço muda**. Gravar toda coleta
+  encheria o banco com ~12 mil linhas por dia sem informação nova.
 
 ## Instalação
 
 ```bash
 git clone https://github.com/alequizao/gasolina-alequizao.git
 cd gasolina-alequizao
-cp .env.example .env     # coloque seu AppToken da SEFAZ-AL
-mkdir -p cache && chmod 755 cache
+
+cp .env.example .env              # AppToken da SEFAZ-AL
+cp config.example.php config.php  # acesso ao banco
+mysql -e "CREATE DATABASE \`gasolina-api\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+mysql "gasolina-api" < schema.sql
+mkdir -p cache dados && chmod 755 cache dados
+
+php sincronizar.php && php gerar_dados.php   # primeira carga
 ```
 
-Requer **PHP 7.4+** com cURL e um Apache com `mod_rewrite` (o `.htaccess` cuida das
-rotas por combustível). Para manter o cache sempre quente, agende:
+Requer **PHP 7.4+** com cURL e PDO/MySQL, **MySQL 5.7+** e Apache com `mod_rewrite`.
+Agende a coleta:
 
 ```cron
 17 * * * * /caminho/do/projeto/cron_gasolina.sh >> /var/log/gasolina-cron.log 2>&1
@@ -72,7 +117,15 @@ rotas por combustível). Para manter o cache sempre quente, agende:
 
 | Arquivo | Função |
 |---|---|
-| `index.php` | Proxy da API, cache, SSR, SEO e toda a interface |
+| `index.php` | Site: consulta, mapa, SSR, SEO e a interface toda |
+| `api.php` | API pública (`/api/...`) |
+| `api-docs.php` | Documentação da API e dos dados abertos (`/api-docs`) |
+| `posto.php` | Página de um posto (`/posto/{cnpj}`) |
+| `sincronizar.php` | Coleta na SEFAZ e grava no banco |
+| `gerar_dados.php` | Publica os JSON e CSV de `/dados/` |
+| `limpar.php` | Remove do histórico preços repetidos |
+| `schema.sql` | Estrutura do banco |
+| `llms.txt` | Guia da API e dos dados para agentes de IA |
 | `sitemap.php` | Sitemap gerado na hora (`/sitemap.xml` via rewrite) |
 | `sw.js` | Service worker do PWA (página e preços em network-first) |
 | `manifest.webmanifest` | Manifesto do PWA |

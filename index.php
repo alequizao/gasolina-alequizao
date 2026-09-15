@@ -3,6 +3,7 @@
  * ALEQUIZÃO Combustíveis · Desenvolvido por Alequizao <alequizao.dev@gmail.com>
  * https://github.com/alequizao · © 2026 Alequizao. Todos os direitos reservados.
  */
+date_default_timezone_set('America/Maceio'); // o PHP do servidor vem com fuso da China (PRC)
 /**
  * Avaliacoes do Google (opcional).
  * Funciona apenas se existir GOOGLE_PLACES_KEY no .env desta pasta.
@@ -98,119 +99,79 @@ if (isset($_GET['consulta']) && $_GET['consulta'] === 'precos') {
         exit;
     }
 
-    // ---- Consulta o proxy interno do Economiza Alagoas ----
-    // Duas buscas complementares, porque a API limita a geolocalizacao a 15 km de raio:
-    //   1) por geolocalizacao: pega os postos em volta do usuario, de qualquer municipio;
-    //   2) por municipio: traz o municipio INTEIRO, inclusive o que fica alem dos 15 km.
-    // Em Maceio isso e a diferenca entre 87 e 116 postos.
-    function gasolina_consultar($corpo) {
-        $ch = curl_init('http://127.0.0.1/economizaalagoas/api.php?metodo=combustivel');
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Host: alequizao.com'],
-            CURLOPT_POSTFIELDS     => json_encode($corpo),
-            CURLOPT_TIMEOUT        => 90,
-            CURLOPT_CONNECTTIMEOUT => 15,
-        ]);
-        $raw    = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        $d = ($raw !== false) ? json_decode($raw, true) : null;
-        return ($status === 200 && isset($d['conteudo']) && is_array($d['conteudo'])) ? $d['conteudo'] : null;
+    // ---- Lê do banco `gasolina-api` ----
+    // O banco é alimentado de hora em hora por sincronizar.php e já contém os postos
+    // das duas buscas (raio + município). Ler daqui é instantâneo e mantém site, API
+    // e arquivos de dados mostrando exatamente os mesmos números.
+    $dobanco = [];
+    try {
+        $cfg = require __DIR__ . '/config.php';
+        $pdo = new PDO(
+            "mysql:host={$cfg['db']['host']};dbname={$cfg['db']['nome']};charset=utf8mb4",
+            $cfg['db']['usuario'], $cfg['db']['senha'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+
+        $st = $pdo->prepare(
+            "SELECT pa.combustivel, pa.produto, pa.valor_declarado, pa.data_venda,
+                    p.cnpj, p.razao_social, p.nome_fantasia, p.logradouro, p.numero,
+                    p.bairro, p.municipio, p.latitude, p.longitude
+               FROM precos_atuais pa JOIN postos p USING (cnpj)
+              WHERE pa.combustivel = ? AND pa.valor_declarado IS NOT NULL
+              ORDER BY pa.valor_declarado"
+        );
+        $st->execute([$cod]);
+        $linhas = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        $stH = $pdo->prepare(
+            "SELECT valor_declarado, data_venda FROM precos
+              WHERE cnpj = ? AND combustivel = ? AND valor_declarado IS NOT NULL
+              ORDER BY data_venda DESC LIMIT 10"
+        );
+
+        foreach ($linhas as $l) {
+            $stH->execute([$l['cnpj'], $cod]);
+            $hist = array_reverse(array_map(function ($r) {
+                return ['price' => (float)$r['valor_declarado'], 'date' => $r['data_venda']];
+            }, $stH->fetchAll(PDO::FETCH_ASSOC)));
+
+            $dobanco[] = [
+                'numCNPJ'                => $l['cnpj'],
+                'nomRazaoSocial'         => $l['razao_social'],
+                'nomFantasia'            => $l['nome_fantasia'],
+                'dscProduto'             => $l['produto'],
+                'valUnitarioUltimaVenda' => (float)$l['valor_declarado'],
+                'dthEmissaoUltimaVenda'  => date('c', strtotime($l['data_venda'])),
+                'numLatitude'            => $l['latitude'] !== null ? (float)$l['latitude'] : 0,
+                'numLongitude'           => $l['longitude'] !== null ? (float)$l['longitude'] : 0,
+                'nomLogradouro'          => $l['logradouro'],
+                'numImovel'              => $l['numero'],
+                'nomBairro'              => $l['bairro'],
+                'nomMunicipio'           => $l['municipio'],
+                'historico'              => $hist,
+            ];
+        }
+    } catch (Throwable $e) {
+        $dobanco = [];   // banco fora do ar: cai no cache abaixo
     }
 
-    $base = [
-        'tipoCombustivel'    => $cod,
-        'dias'               => 3,
-        'registrosPorPagina' => 5000,
-    ];
-
-    $porGeo = gasolina_consultar($base + [
-        'latitude'  => $lat,
-        'longitude' => $lon,
-        'raio'      => $raio,
-    ]);
-
-    // Falhou a busca principal? serve cache vencido em vez de quebrar a tela.
-    if ($porGeo === null) {
-        if (file_exists($cacheFile)) {
-            header('X-Cache: STALE');
-            echo file_get_contents($cacheFile);
-            exit;
-        }
-        http_response_code(502);
-        echo json_encode(['error' => 'Não foi possível consultar os preços da SEFAZ agora.']);
+    if ($dobanco) {
+        $json = json_encode($dobanco, JSON_UNESCAPED_UNICODE);
+        file_put_contents($cacheFile, $json, LOCK_EX);
+        header('X-Fonte: banco');
+        echo $json;
         exit;
     }
 
-    // Municipios presentes no raio, do mais representado para o menos.
-    $contagem = [];
-    foreach ($porGeo as $reg) {
-        $ibge = $reg['estabelecimento']['endereco']['codigoIBGE'] ?? null;
-        if ($ibge) {
-            $contagem[$ibge] = ($contagem[$ibge] ?? 0) + 1;
-        }
-    }
-    arsort($contagem);
-    $municipios = array_slice(array_keys($contagem), 0, 2); // os 2 maiores bastam
-
-    // Indexa por CNPJ: a busca por municipio completa a lista sem duplicar ninguem.
-    $postos = [];
-    foreach ($porGeo as $reg) {
-        $cnpj = $reg['estabelecimento']['cnpj'] ?? null;
-        if ($cnpj) $postos[$cnpj] = $reg;
-    }
-    foreach ($municipios as $ibge) {
-        $extra = gasolina_consultar($base + [
-            'estabelecimento' => ['municipio' => ['codigoIBGE' => (int)$ibge]],
-        ]);
-        if (!$extra) continue;
-        foreach ($extra as $reg) {
-            $cnpj = $reg['estabelecimento']['cnpj'] ?? null;
-            if ($cnpj && !isset($postos[$cnpj])) $postos[$cnpj] = $reg;
-        }
+    // Banco indisponível: serve o último cache, mesmo vencido, em vez de quebrar a tela.
+    if (file_exists($cacheFile)) {
+        header('X-Cache: STALE');
+        echo file_get_contents($cacheFile);
+        exit;
     }
 
-    $data = ['conteudo' => array_values($postos)];
-
-    // ---- Converte para o formato legado esperado pelo front ----
-    $saida = [];
-    foreach ($data['conteudo'] as $reg) {
-        $prod = $reg['produto'] ?? [];
-        $est  = $reg['estabelecimento'] ?? [];
-        $end  = $est['endereco'] ?? [];
-        $venda = $prod['venda'] ?? [];
-
-        // valorDeclarado é o preço de bomba; valorVenda é o líquido (sem impostos).
-        $preco = $venda['valorDeclarado'] ?? $venda['valorVenda'] ?? null;
-        if ($preco === null) continue;
-
-        $saida[] = [
-            'numCNPJ'                 => (string)($est['cnpj'] ?? ''),
-            'nomRazaoSocial'          => trim($est['razaoSocial'] ?? ''),
-            'nomFantasia'             => trim($est['nomeFantasia'] ?? ''),
-            'dscProduto'              => $prod['descricao'] ?? '',
-            'valUnitarioUltimaVenda'  => (float)$preco,
-            'dthEmissaoUltimaVenda'   => $venda['dataVenda'] ?? '',
-            'numLatitude'             => (float)($end['latitude'] ?? 0),
-            'numLongitude'            => (float)($end['longitude'] ?? 0),
-            'nomLogradouro'           => $end['nomeLogradouro'] ?? '',
-            'numImovel'               => (string)($end['numeroImovel'] ?? ''),
-            'nomBairro'               => $end['bairro'] ?? '',
-            'nomMunicipio'            => $end['municipio'] ?? '',
-            'historico'               => array_map(function ($h) {
-                return ['price' => (float)$h['price'], 'date' => $h['date']];
-            }, array_slice($reg['historico'] ?? [], -10)),
-        ];
-    }
-
-    $json = json_encode($saida, JSON_UNESCAPED_UNICODE);
-    if (!empty($saida)) {
-        file_put_contents($cacheFile, $json, LOCK_EX);
-    }
-    header('X-Cache: MISS');
-    echo $json;
+    http_response_code(503);
+    echo json_encode(['error' => 'Preços indisponíveis no momento. Tente de novo em instantes.']);
     exit;
 }
 ?>
@@ -353,6 +314,7 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
                 <a href="#combustiveis" onclick="irPara('combustiveis', event)" class="text-gray-600 hover:text-blue-500 transition">Combustíveis</a>
                 <a href="#" onclick="abrirMapa(event)" class="text-gray-600 hover:text-blue-500 transition">Mapa</a>
                 <a href="#sobre" onclick="irPara('sobre', event)" class="text-gray-600 hover:text-blue-500 transition">Sobre</a>
+                <a href="/gasolina/api-docs" class="text-gray-600 hover:text-blue-500 transition">API</a>
             </div>
             <button id="btnMenuMobile" type="button" onclick="alternarMenuMobile()"
                     aria-label="Abrir menu" aria-expanded="false" aria-controls="menuMobile"
@@ -372,8 +334,11 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
             <a href="#" onclick="fecharMenuMobile(); abrirMapa(event)" class="block px-6 py-4 text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition border-b border-gray-50">
                 <i class="fas fa-map-marked-alt w-5 mr-2 text-green-500"></i>Mapa
             </a>
-            <a href="#sobre" onclick="irPara('sobre', event)" class="block px-6 py-4 text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition">
+            <a href="#sobre" onclick="irPara('sobre', event)" class="block px-6 py-4 text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition border-b border-gray-50">
                 <i class="fas fa-circle-info w-5 mr-2 text-blue-500"></i>Sobre
+            </a>
+            <a href="/gasolina/api-docs" class="block px-6 py-4 text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition">
+                <i class="fas fa-code w-5 mr-2 text-green-500"></i>API e dados abertos
             </a>
         </nav>
     </header>
@@ -676,6 +641,11 @@ $seoUrl    = 'https://alequizao.com/gasolina/' . ($codInicial === 1 ? '' : $rota
             
             <div class="border-t border-gray-700 mt-12 pt-8 text-center text-gray-400">
                 <p>&copy; <?= date('Y') ?> ALEQUIZÃO. Todos os direitos reservados.</p>
+                <p class="mt-2 text-sm">
+                    <a href="/gasolina/api-docs" class="text-blue-400 hover:text-blue-300">API pública e dados abertos</a>
+                    <span class="text-gray-600 mx-2">·</span>
+                    <span class="text-gray-500">Preços da SEFAZ-AL</span>
+                </p>
             </div>
         </div>
     </footer>

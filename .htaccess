@@ -6,6 +6,7 @@ RewriteRule ^sitemap\.xml$ sitemap.php [L]
 RewriteRule ^api/?$                       api.php?rota=index [L,QSA]
 RewriteRule ^api/precos/?$                api.php?rota=precos [L,QSA]
 RewriteRule ^api/estatisticas/?$          api.php?rota=estatisticas [L,QSA]
+RewriteRule ^api/perto/?$                 api.php?rota=perto [L,QSA]
 RewriteRule ^api/posto/([0-9]{14})/?$     api.php?rota=posto&cnpj=$1 [L,QSA]
 RewriteRule ^api/historico/([0-9]{14})/?$ api.php?rota=historico&cnpj=$1 [L,QSA]
 

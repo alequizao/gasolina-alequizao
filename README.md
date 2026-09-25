@@ -47,6 +47,12 @@ curl 'https://alequizao.com/gasolina/api/precos?lat=-9.6498&lon=-35.7089&raio=3'
 
 # Um posto, com histórico de preço
 curl 'https://alequizao.com/gasolina/api/posto/17698076000135'
+
+# Os 5 mais baratos perto de você, resposta mínima (usada pelo app Gasolina Perto do relógio Garmin)
+# c = 1 gasolina comum, 2 aditivada, 3 álcool, 4 diesel comum, 5 diesel aditivado, 6 GNV
+curl 'https://alequizao.com/gasolina/api/perto?lat=-9.6498&lon=-35.7089&c=1&n=5'
+# {"c":1,"r":5,"t":1790337491,"m":6.65,"p":[["Nicolau Ferreira",6.65,3.8,-9.62842,-35.73597,1790292962,"Cidade Alta"], ...]}
+#   cada posto: [nome curto, preço, km, lat, lon, data do preço (unix), bairro]; o raio dobra (5→40 km) se vier pouco
 ```
 
 Também em arquivo de URL fixa: `dados/gasolina-comum.json` e `.csv` (um par por

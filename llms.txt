@@ -14,6 +14,7 @@ pedindo apenas atribuição a https://alequizao.com/gasolina/
 - [API em JSON](https://alequizao.com/gasolina/api/): documentação legível por máquina
 - [Preços](https://alequizao.com/gasolina/api/precos): postos ordenados do mais barato; aceita combustivel, lat, lon, raio, bairro, limite
 - [Estatísticas](https://alequizao.com/gasolina/api/estatisticas): menor preço, média e economia possível por combustível
+- [Perto de mim](https://alequizao.com/gasolina/api/perto?lat=-9.6498&lon=-35.7089&c=1&n=5): os N mais baratos perto de uma coordenada (c = 1 gasolina, 2 aditivada, 3 álcool, 4 diesel, 5 diesel aditivado, 6 GNV), resposta compacta usada pelo app Gasolina Perto do relógio Garmin
 - [Um posto](https://alequizao.com/gasolina/api/posto/17698076000135): dados e histórico de um posto pelo CNPJ
 
 ## Arquivos de dados (URL fixa, atualizados de hora em hora)

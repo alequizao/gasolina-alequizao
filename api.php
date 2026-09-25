@@ -109,6 +109,17 @@ function formatar(array $l, $comHistorico = false) {
     return $reg;
 }
 
+/** Nome curto do posto para a tela pequena do relógio (sem LTDA/EPP, até 18 letras, Primeiras Maiúsculas). */
+function nomeCurto($nome) {
+    $n = mb_strtoupper(trim((string)$nome));
+    $n = preg_replace('/\s*-?\s*\b(LTDA|EIRELI|EPP|ME|S\/?A)\b\.?.*$/u', '', $n);
+    $n = preg_replace('/^AUTO\s+POSTO\s+/u', 'POSTO ', $n);
+    $n = preg_replace('/\s+/', ' ', trim($n, " -.\t"));
+    $n = mb_convert_case(mb_strtolower($n), MB_CASE_TITLE);
+    $n = preg_replace_callback('/\b(I{1,3}|IV|VI{0,3}|IX|X)\b/iu', function ($m) { return mb_strtoupper($m[0]); }, $n);
+    return mb_strlen($n) > 18 ? rtrim(mb_substr($n, 0, 17)) . '.' : ($n !== '' ? $n : 'Posto');
+}
+
 try {
     $rota = $_GET['rota'] ?? '';
 
@@ -159,6 +170,7 @@ try {
                 'GET /gasolina/api/posto/{cnpj}'            => 'um posto, em todos os combustíveis',
                 'GET /gasolina/api/historico/{cnpj}'        => 'histórico de preço do posto',
                 'GET /gasolina/api/estatisticas'            => 'resumo por combustível',
+                'GET /gasolina/api/perto?lat=&lon=&c=1&n=5' => 'os N mais baratos perto de você, resposta mínima (app Gasolina Perto do relógio Garmin)',
             ],
             'exemplos' => [
                 'https://alequizao.com/gasolina/api/precos?combustivel=alcool&limite=5',
@@ -272,6 +284,80 @@ try {
             'precoMedio'   => $precos ? round(array_sum($precos) / count($precos), 3) : null,
             'conteudo'     => array_map(function ($l) { return formatar($l); }, $linhas),
         ]);
+    }
+
+    /* ---------- Perto de mim (app "Gasolina Perto" do relógio Garmin) ----------
+     * Resposta mínima, pensada para a memória pequena do relógio (FR55 = 128 KB para o app):
+     * sem JSON bonito, chaves de 1 letra e cada posto como lista, não como objeto.
+     *   GET /gasolina/api/perto?lat=-9.6498&lon=-35.7089&c=1&n=5&r=5
+     *   c = código SEFAZ (1 gasolina comum, 2 aditivada, 3 álcool, 4 diesel comum, 5 diesel aditivado, 6 GNV)
+     *   n = quantos postos (1 a 8, padrão 5) · r = raio inicial em km (1 a 30, padrão 5)
+     * Se vierem menos de n postos no raio, ele dobra (5 → 10 → 20 → 40 km) e devolve em "r" o raio usado.
+     * Postos sem coordenada (NULL) ficam de fora: sem posição não há distância nem seta.
+     * Resposta: {"c":1,"r":5,"t":agora,"m":menor,"p":[[nome, preço, km, lat, lon, data_venda_unix, bairro], ...]}
+     */
+    if ($rota === 'perto') {
+        header('Cache-Control: private, max-age=60');
+        $lat = isset($_GET['lat']) && is_numeric($_GET['lat']) ? (float)$_GET['lat'] : null;
+        $lon = isset($_GET['lon']) && is_numeric($_GET['lon']) ? (float)$_GET['lon'] : null;
+        if ($lat === null || $lon === null || abs($lat) > 90 || abs($lon) > 180 || ($lat == 0 && $lon == 0)) {
+            http_response_code(400);
+            echo json_encode(['e' => 'Informe lat e lon válidos.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $cod = (int)($_GET['c'] ?? 1);
+        if (!slugDoCodigo($cod)) $cod = 1;
+        $n = max(1, min(8, (int)($_GET['n'] ?? 5)));
+        $r = max(1.0, min(30.0, (float)($_GET['r'] ?? 5)));
+
+        $st = banco()->prepare(
+            "SELECT p.nome_fantasia, p.razao_social, p.bairro, p.latitude, p.longitude,
+                    pa.valor_declarado, pa.data_venda
+               FROM precos_atuais pa JOIN postos p USING (cnpj)
+              WHERE pa.combustivel = ? AND pa.valor_declarado IS NOT NULL
+                AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL"
+        );
+        $st->execute([$cod]);
+        $todos = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            $la = (float)$l['latitude']; $lo = (float)$l['longitude'];
+            if ($la == 0 && $lo == 0) continue;               // "0,0" da SEFAZ = sem coordenada
+            $dLat = deg2rad($la - $lat); $dLon = deg2rad($lo - $lon);
+            $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat)) * cos(deg2rad($la)) * sin($dLon / 2) ** 2;
+            $l['km'] = 6371 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+            $todos[] = $l;
+        }
+        // mais barato primeiro; empate de preço → o mais perto
+        usort($todos, function ($x, $y) {
+            return [(float)$x['valor_declarado'], $x['km']] <=> [(float)$y['valor_declarado'], $y['km']];
+        });
+        while (true) {
+            $perto = array_values(array_filter($todos, function ($l) use ($r) { return $l['km'] <= $r; }));
+            if (count($perto) >= $n || $r >= 40) break;
+            $r = min(40.0, $r * 2);
+        }
+        $perto = array_slice($perto, 0, $n);
+
+        $saida = [];
+        foreach ($perto as $l) {
+            $saida[] = [
+                nomeCurto($l['nome_fantasia'] ?: $l['razao_social']),
+                round((float)$l['valor_declarado'], 3),
+                round($l['km'], 2),
+                round((float)$l['latitude'], 5),
+                round((float)$l['longitude'], 5),
+                strtotime($l['data_venda']),
+                mb_substr(mb_convert_case(mb_strtolower(trim($l['bairro'])), MB_CASE_TITLE), 0, 16),
+            ];
+        }
+        echo json_encode([
+            'c' => $cod,
+            'r' => $r + 0,
+            't' => time(),
+            'm' => $saida ? $saida[0][1] : null,
+            'p' => $saida,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     /* ---------- Um posto ---------- */

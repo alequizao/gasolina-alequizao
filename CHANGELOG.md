@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.2.0 — 2026-09-25
+
+### Adicionado
+- **`/api/perto`** — os N postos mais baratos perto de uma coordenada, com resposta
+  mínima para relógio (`?lat=&lon=&c=1&n=5&r=5`). Cada posto vem como lista
+  `[nome curto, preço, km, lat, lon, data do preço (unix), bairro]`, sem JSON bonito e
+  com chaves de uma letra (~500 bytes para 5 postos), porque o Forerunner 55 dá só
+  128 KB ao app. Começa em 5 km e dobra o raio até 40 km quando vêm menos de N postos;
+  devolve em `r` o raio usado. Postos sem coordenada ficam de fora (sem posição não há
+  distância). Nomes encurtados no servidor (sem LTDA/EPP, até 18 letras).
+- Usado pelo app **Gasolina Perto** para Garmin (Forerunner 55/165), publicado em
+  <https://alequizao.com/garmin/#/app/gasolina>.
+- Rota registrada no `.htaccess`, na documentação (`/api-docs`, `/api/`) e no `llms.txt`.
+
 ## v3.1.0 — 2026-09-15
 
 ### Corrigido

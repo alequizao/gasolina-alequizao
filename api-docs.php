@@ -108,6 +108,7 @@ $slugs = [1 => 'gasolina-comum', 2 => 'gasolina-aditivada', 3 => 'alcool',
                 ['/gasolina/api/posto/{cnpj}', 'Um posto, com todos os combustíveis e o histórico.', 'api/posto/17698076000135'],
                 ['/gasolina/api/historico/{cnpj}', 'Série histórica de preço do posto.', 'api/historico/17698076000135'],
                 ['/gasolina/api/estatisticas', 'Resumo por combustível: menor preço, média e economia possível.', 'api/estatisticas'],
+                ['/gasolina/api/perto?lat=&lon=&c=1&n=5', 'Os N mais baratos perto de você (c = código SEFAZ 1 a 6), com resposta mínima para relógio: [nome, preço, km, lat, lon, data, bairro]. Se vier pouca coisa, amplia o raio de 5 até 40 km.', 'api/perto?lat=-9.6498&lon=-35.7089&c=1&n=3'],
             ];
             foreach ($endpoints as [$rota, $desc, $exemplo]): ?>
                 <div class="border-b border-gray-50 pb-3 last:border-0">
